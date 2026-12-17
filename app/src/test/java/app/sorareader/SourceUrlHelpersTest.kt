@@ -20,9 +20,9 @@ class SourceUrlHelpersTest {
     @Test
     fun resolveSourceUrl_resolvesRelativeAgainstBase() {
         val resolved = resolveSourceUrl(
-            "https://example.com/manifest.json", "/api/browse?q={q}&page={page}"
+            "https://example.com/manifest.json", "/api/search?q=naruto&page=2"
         )
-        assertEquals("https://example.com/api/browse?q={q}&page={page}", resolved)
+        assertEquals("https://example.com/api/search?q=naruto&page=2", resolved)
     }
 
     @Test

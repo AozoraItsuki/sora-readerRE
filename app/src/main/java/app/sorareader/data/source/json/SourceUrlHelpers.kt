@@ -20,8 +20,39 @@ import kotlin.time.TimeSource
  */
 fun resolveSourceUrl(base: String, path: String): String? {
     val baseUri = httpsSourceUrl(base) ?: return null
-    val resolved = baseUri.resolve(path)
-    return httpsSourceUrl(resolved.toASCIIString())?.toASCIIString()
+    val authority = buildString {
+        append(baseUri.scheme).append("://").append(baseUri.host)
+        if (baseUri.port > 0) append(':').append(baseUri.port)
+    }
+    val target = when {
+        path.startsWith("/") -> path
+        baseUri.path.isEmpty() -> "/" + path
+        else -> baseUri.path.substringBeforeLast('/', "") + "/" + path
+    }
+    return httpsSourceUrl(authority + normalizePath(target))?.toASCIIString()
+}
+
+/**
+ * Joins and normalizes dot segments without percent-encoding placeholders such
+ * as {q}/{page}, which kotlinx and URI.resolve would otherwise corrupt.
+ */
+private fun normalizePath(path: String): String {
+    val queryIndex = path.indexOf('?')
+    val rawPath = if (queryIndex >= 0) path.substring(0, queryIndex) else path
+    val suffix = if (queryIndex >= 0) path.substring(queryIndex) else ""
+    val segments = mutableListOf<String>()
+    for (segment in rawPath.split("/")) {
+        when (segment) {
+            "", "." -> Unit
+            ".." -> if (segments.isNotEmpty()) segments.removeAt(segments.lastIndex)
+            else -> segments.add(segment)
+        }
+    }
+    return buildString {
+        append('/')
+        segments.forEachIndexed { index, segment -> if (index > 0) append('/'); append(segment) }
+        append(suffix)
+    }
 }
 
 fun fillEndpoint(template: String?, query: String, page: Int): String? {
