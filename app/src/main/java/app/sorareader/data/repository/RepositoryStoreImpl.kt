@@ -3,6 +3,7 @@ package app.sorareader.data.repository
 import app.sorareader.data.local.db.SoraDatabase
 import app.sorareader.data.local.entity.RepositoryEntity
 import app.sorareader.data.local.entity.toDomain
+import app.sorareader.data.local.entity.toEntity
 import app.sorareader.domain.model.Repository
 import app.sorareader.domain.repository.RepositoryStore
 import kotlinx.coroutines.flow.Flow

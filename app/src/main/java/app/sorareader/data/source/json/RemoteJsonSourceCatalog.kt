@@ -61,14 +61,16 @@ class RemoteJsonSourceCatalog(
         if (page != 1) return emptyList()
         val payload = load()
         val q = query.trim().lowercase()
-        return payload.novels.filter { q.isBlank() || it.title.lowercase().contains(q) || it.author.lowercase().contains(q) }.map { it.toDomain(id) }
+        val sourceId2 = resolvedId ?: manifestUrl.hashCode().toString()
+        return payload.novels.filter { q.isBlank() || it.title.lowercase().contains(q) || it.author.lowercase().contains(q) }.map { it.toDomain(sourceId2) }
     }
 
     override suspend fun fetchNovelDetails(sourceId: String, novelUrl: String): SourceNovel {
         val payload = load()
         val n = payload.novels.first { it.url == novelUrl }
         val chapters = n.chapters.mapIndexed { i, c -> c.toDomain(0, i) }
-        return SourceNovel(sourceId = id, url = n.url, title = n.title, author = n.author, artist = n.artist, coverUrl = n.coverUrl, description = n.description, status = runCatching { NovelStatus.valueOf(n.status.uppercase()) }.getOrDefault(NovelStatus.UNKNOWN), genres = n.genres, tags = n.tags, chapters = chapters)
+        val sourceId2 = resolvedId ?: manifestUrl.hashCode().toString()
+        return SourceNovel(sourceId = sourceId2, url = n.url, title = n.title, author = n.author, artist = n.artist, coverUrl = n.coverUrl, description = n.description, status = runCatching { NovelStatus.valueOf(n.status.uppercase()) }.getOrDefault(NovelStatus.UNKNOWN), genres = n.genres, tags = n.tags, chapters = chapters)
     }
 
     override suspend fun fetchChapters(sourceId: String, novelUrl: String): List<Chapter> = fetchNovelDetails(sourceId, novelUrl).chapters
