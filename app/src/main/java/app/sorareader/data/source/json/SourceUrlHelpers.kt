@@ -19,6 +19,8 @@ import kotlin.time.TimeSource
  * - Query/page substitution uses URL encoding; no script execution is involved.
  */
 fun resolveSourceUrl(base: String, path: String): String? {
+    // Absolute templates are allowed only when they are valid HTTPS URLs.
+    if (ABSOLUTE_URL.matches(path)) return httpsSourceUrl(path)?.toASCIIString()
     val baseUri = httpsSourceUrl(base) ?: return null
     val authority = buildString {
         append(baseUri.scheme).append("://").append(baseUri.host)
@@ -31,6 +33,8 @@ fun resolveSourceUrl(base: String, path: String): String? {
     }
     return httpsSourceUrl(authority + normalizePath(target))?.toASCIIString()
 }
+
+private val ABSOLUTE_URL = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")
 
 /**
  * Joins and normalizes dot segments without percent-encoding placeholders such
