@@ -5,11 +5,11 @@ Status: **in progress**. Honest parity tracker for this Kotlin+Compose Material 
 ## Core
 - [x] Native Android project (Kotlin, Compose, Material 3, Gradle Kotlin DSL)
 - [x] Room schema: novels/chapters/categories/novel_categories/repositories/reading_history
-- [~] Room migration safety: `exportSchema = false`; explicit 2→3 migration adds the persisted manifest registry; future schema changes still require migrations and must not destructively delete data
+- [~] Room migration safety: `exportSchema = false`; explicit migrations 2→3 (plugin_manifests), 3→4 (endpointsJson), and 4→5 (repositories manifestUrl/endpointsJson); future schema changes still require migrations and must not destructively delete data
 - [x] DataStore settings foundation
 - [x] Navigation suite: Library/Updates/History/Browse/More
-- [~] Source system - demo + cached HTTPS JSON catalogs + persisted manifest registry with enable/disable/delete; complete-payload JSON only (manifest endpoints reserved); no JS plugin runtime parity
-- [~] Repository management - basic add/delete UI; remote fetch/install parity incomplete
+- [~] Source system - demo + cached HTTPS JSON catalogs + persisted manifest registry with enable/disable/delete; supports both complete-payload JSON and typed declarative HTTPS endpoints (`browse`/`search`/`novel`/`chapters`/`content` with `{q}`/`{page}`/`{url}`); no JS plugin runtime parity
+- [~] Repository management - add/delete UI with HTTPS-only validation and per-repository manifest URL/endpoints; remote fetch/install parity incomplete
 - [~] Cloudflare/Turnstile handling: challenge responses are surfaced for manual HTTPS browser verification; legacy JS plugin/CDP automation is not ported
 
 ## Library / Browse / Novel
@@ -47,6 +47,7 @@ Status: **in progress**. Honest parity tracker for this Kotlin+Compose Material 
 
 ## Verification
 - [x] Kotlin static brace sanity check (local node script)
+- [x] JVM unit tests for URL/helpers and challenge detection: SourceUrlHelpersTest, SourceVerificationTest (CI runs them)
 - [x] CI unit-test step configured: `:app:testDebugUnitTest` (not executed locally — no Android SDK)
 - [ ] `./gradlew :app:assembleDebug` (requires Android SDK/JDK)
 - [ ] Unit/instrumented tests run locally or in this session

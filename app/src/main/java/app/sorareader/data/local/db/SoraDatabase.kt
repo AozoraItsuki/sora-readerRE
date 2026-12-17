@@ -21,7 +21,7 @@ import app.sorareader.data.local.entity.PluginManifestEntity
         NovelEntity::class, ChapterEntity::class, CategoryEntity::class,
         NovelCategoryEntity::class, RepositoryEntity::class, PluginManifestEntity::class, ReadingHistoryEntity::class,
     ],
-    version = 3,
+    version = 5,
     // No Room schema JSON is committed in this repo, so exporting schemas would
     // only create untracked files (the KSP schemaLocation arg was removed too).
     // Registry storage is added with an explicit 2-to-3 migration below; future

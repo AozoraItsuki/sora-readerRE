@@ -28,9 +28,9 @@ class RemoteJsonSourceCatalog(
     private val manifestUrl: String,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SourceCatalog {
-    private val id = manifestUrl.hashCode().toString()
     private val loadLock = Mutex()
     private var cached: Pair<TimeMark, JsonSourcePayload>? = null
+    private var resolvedId: String? = null
 
     private suspend fun load(): JsonSourcePayload = loadLock.withLock {
         cached?.let { (loadedAt, payload) ->
@@ -43,14 +43,19 @@ class RemoteJsonSourceCatalog(
             throw SourceVerificationRequired(url.toASCIIString())
         }
         check(response.status.isSuccess()) { "Source request failed (HTTP ${response.status.value})" }
-        json.decodeFromString<JsonSourcePayload>(body).also {
-            cached = TimeSource.Monotonic.markNow() to it
-        }
+        val payload = json.decodeFromString<JsonSourcePayload>(body)
+        // Prefer the stable manifest id from the payload; fall back to the manifest URL hash.
+        resolvedId = payload.id.ifBlank { manifestUrl.hashCode().toString() }
+        cached = TimeSource.Monotonic.markNow() to payload
+        payload
     }
 
-    override fun availableSources(): List<SourceDescriptor> = listOf(
-        SourceDescriptor(id = id, name = "JSON: $manifestUrl", lang = "multi", site = manifestUrl, isInstalled = true)
-    )
+    override fun availableSources(): List<SourceDescriptor> {
+        val sourceId = resolvedId ?: manifestUrl.hashCode().toString()
+        return listOf(
+            SourceDescriptor(id = sourceId, name = "JSON: $manifestUrl", lang = "multi", site = manifestUrl, isInstalled = true)
+        )
+    }
 
     override suspend fun browse(sourceId: String, query: String, page: Int): List<Novel> {
         if (page != 1) return emptyList()

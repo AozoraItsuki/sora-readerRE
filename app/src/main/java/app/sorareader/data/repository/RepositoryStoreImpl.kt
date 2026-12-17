@@ -11,12 +11,26 @@ import kotlinx.coroutines.flow.map
 class RepositoryStoreImpl(db: SoraDatabase) : RepositoryStore {
     private val dao = db.repositoryDao()
     override fun observeRepositories(): Flow<List<Repository>> = dao.observeAll().map { it.map { e -> e.toDomain() } }
-    override suspend fun addRepository(url: String) { dao.insert(RepositoryEntity(url = url.trim())) }
-    override suspend fun updateRepository(repo: Repository) { dao.update(RepositoryEntity(id = repo.id, url = repo.url, enabled = repo.enabled)) }
+    override suspend fun addRepository(url: String) {
+        val trimmed = url.trim()
+        require(trimmed.isNotBlank()) { "Repository URL is empty" }
+        require(isValidHttpsUrl(trimmed)) { "Repository URL must be HTTPS" }
+        dao.insert(RepositoryEntity(url = trimmed))
+    }
+    override suspend fun updateRepository(repo: Repository) {
+        require(isValidHttpsUrl(repo.url)) { "Repository URL must be HTTPS" }
+        dao.update(repo.toEntity())
+    }
     override suspend fun deleteRepository(id: Long) { dao.delete(id) }
     override suspend fun snapshot(): List<Repository> = dao.getAll().map { it.toDomain() }
     override suspend fun restore(repositories: List<Repository>) {
+        require(repositories.all { isValidHttpsUrl(it.url) }) { "All repository URLs must be HTTPS" }
         dao.clearAll()
-        dao.insertAll(repositories.map { RepositoryEntity(it.id, it.url, it.enabled) })
+        dao.insertAll(repositories.map { it.toEntity() })
     }
 }
+
+private fun isValidHttpsUrl(url: String): Boolean = runCatching {
+    val uri = java.net.URI(url)
+    uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.rawUserInfo == null
+}.getOrDefault(false)

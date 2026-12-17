@@ -22,13 +22,17 @@ page; it does not bypass the challenge, automate it, or transfer verification
 cookies.
 
 The source/plugin pass adds a persisted JSON-manifest registry with stable
-identity, install, enable/disable, delete, and refresh actions. The current
-remote adapter deliberately supports one contract: the repository URL returns
-a complete JSON payload containing `id`, `name`, and `novels[]` with chapters
-and content. Manifest endpoint fields are reserved for a future typed adapter;
-they are not interpreted as executable rules. Legacy JavaScript plugins are
-deliberately not executed; `customJS` and `customCSS` remain unsupported.
-Downloads use unique WorkManager jobs,
+identity, install, enable/disable, delete, and refresh actions. Remote JSON
+sources support two declarative contracts:
+1. Complete-payload JSON at the manifest URL: `{ "id", "name", "novels": [...] }`
+   (legacy adapter).
+2. Typed HTTPS endpoints in the manifest: `browse`/`search`/`novel`/
+   `chapters`/`content` templates with `{q}`, `{page}`, `{url}` placeholders.
+   Relative endpoints resolve against the manifest HTTPS base, responses are
+   bounded, and Cloudflare challenges stop for manual verification.
+
+Legacy JavaScript plugins are deliberately not executed; `customJS` and
+`customCSS` remain unsupported. Downloads use unique WorkManager jobs,
 process-recreated queue observation, cancellation tags, exponential retry,
 and atomic temporary-file replacement.
 

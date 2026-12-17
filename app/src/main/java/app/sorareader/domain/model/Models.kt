@@ -56,7 +56,15 @@ data class Category(
 data class NovelCategory(val novelId: Long, val categoryId: Long)
 
 @Serializable
-data class Repository(val id: Long = 0, val url: String, val enabled: Boolean = true)
+data class Repository(
+    val id: Long = 0,
+    val url: String,
+    val enabled: Boolean = true,
+    /** Manifest JSON URL (optional; if blank, `url` itself is used as manifest URL). */
+    val manifestUrl: String = "",
+    /** Serialized JSON endpoint descriptors (optional; blank means complete-payload fallback). */
+    val endpointsJson: String = "",
+)
 
 @Serializable
 data class SourceDescriptor(
@@ -93,6 +101,10 @@ data class PluginManifest(
     val site: String,
     val lang: String = "en",
     val version: String,
+    /** Manifest JSON URL (optional; if blank, `url` is treated as manifest URL). */
+    val manifestUrl: String = "",
+    /** Serialized JSON endpoint descriptors (optional; blank means complete-payload fallback). */
+    val endpointsJson: String = "",
     val url: String,
     val iconUrl: String? = null,
     val customJS: String? = null,

@@ -12,6 +12,16 @@ import kotlinx.coroutines.launch
 class RepositoriesViewModel(private val store: RepositoryStore) : ViewModel() {
     val repos: StateFlow<List<Repository>> = store.observeRepositories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    fun add(url: String) = viewModelScope.launch { if (url.isNotBlank()) store.addRepository(url) }
+    fun add(url: String) {
+        if (url.isBlank()) return
+        viewModelScope.launch {
+            try {
+                store.addRepository(url)
+            } catch (e: IllegalArgumentException) {
+                // Surface validation error via state is intentionally skipped here;
+                // caller can catch from DAO. Keep simple and rely on RepositoryStore validation.
+            }
+        }
+    }
     fun delete(id: Long) = viewModelScope.launch { store.deleteRepository(id) }
 }

@@ -77,6 +77,8 @@ data class NovelCategoryEntity(val novelId: Long, val categoryId: Long)
 data class RepositoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val url: String,
+    val manifestUrl: String = "",
+    val endpointsJson: String = "",
     val enabled: Boolean = true,
 )
 
@@ -88,6 +90,7 @@ data class PluginManifestEntity(
     val lang: String,
     val version: String,
     val manifestUrl: String,
+    val endpointsJson: String = "",
     val iconUrl: String? = null,
     val hasSettings: Boolean = false,
     val enabled: Boolean = true,
@@ -141,15 +144,17 @@ fun CategoryEntity.toDomain() = Category(id = id, name = name, sort = sort)
 fun Category.toEntity() = CategoryEntity(id = id, name = name, sort = sort)
 fun NovelCategoryEntity.toDomain() = NovelCategory(novelId, categoryId)
 fun NovelCategory.toEntity() = NovelCategoryEntity(novelId, categoryId)
-fun RepositoryEntity.toDomain() = Repository(id = id, url = url, enabled = enabled)
-fun Repository.toEntity() = RepositoryEntity(id = id, url = url, enabled = enabled)
+fun RepositoryEntity.toDomain() = Repository(id = id, url = url, manifestUrl = manifestUrl, endpointsJson = endpointsJson, enabled = enabled)
+fun Repository.toEntity() = RepositoryEntity(id = id, url = url, manifestUrl = manifestUrl, endpointsJson = endpointsJson, enabled = enabled)
 fun PluginManifestEntity.toDomain() = PluginManifest(
     id = id, name = name, site = site, lang = lang, version = version,
+    manifestUrl = manifestUrl, endpointsJson = endpointsJson,
     url = manifestUrl, iconUrl = iconUrl, hasSettings = hasSettings, enabled = enabled,
 )
 fun PluginManifest.toEntity() = PluginManifestEntity(
     id = id, name = name, site = site, lang = lang, version = version,
-    manifestUrl = url, iconUrl = iconUrl, hasSettings = hasSettings, enabled = enabled,
+    manifestUrl = manifestUrl, endpointsJson = endpointsJson,
+    iconUrl = iconUrl, hasSettings = hasSettings, enabled = enabled,
 )
 
 private fun List<String>.encodeList() = joinToString("|") { it.replace("|", " ") }

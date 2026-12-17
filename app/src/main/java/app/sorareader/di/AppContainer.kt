@@ -52,11 +52,24 @@ class AppContainer(context: Context) {
         }
     }
 
+    private val migration3To4 = object : Migration(3, 4) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE plugin_manifests ADD COLUMN endpointsJson TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    private val migration4To5 = object : Migration(4, 5) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("ALTER TABLE repositories ADD COLUMN manifestUrl TEXT NOT NULL DEFAULT ''")
+            database.execSQL("ALTER TABLE repositories ADD COLUMN endpointsJson TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
     val database: SoraDatabase = Room.databaseBuilder(
         context.applicationContext,
         SoraDatabase::class.java,
         "sora-reader.db",
-    ).addMigrations(migration2To3).build()
+    ).addMigrations(migration2To3, migration3To4, migration4To5).build()
 
     val novelRepository: NovelRepository = RoomNovelRepository(database)
     val repositoryStore: RepositoryStore = RepositoryStoreImpl(database)
