@@ -6,9 +6,11 @@ import app.sorareader.domain.model.ChapterContent
 import app.sorareader.domain.model.DownloadTask
 import app.sorareader.domain.model.HistoryEntry
 import app.sorareader.domain.model.Novel
+import app.sorareader.domain.model.PluginManifest
 import app.sorareader.domain.model.Repository
 import app.sorareader.domain.model.SourceDescriptor
 import app.sorareader.domain.model.SourceNovel
+import app.sorareader.domain.model.BackupDocument
 import kotlinx.coroutines.flow.Flow
 
 interface NovelRepository {
@@ -38,7 +40,16 @@ interface NovelRepository {
     suspend fun deleteHistory(chapterId: Long)
     suspend fun clearHistory()
     suspend fun refreshNovelStats(novelId: Long)
+    suspend fun snapshot(): LibrarySnapshot
+    suspend fun restore(snapshot: LibrarySnapshot)
 }
+
+data class LibrarySnapshot(
+    val novels: List<Novel>,
+    val chapters: List<Chapter>,
+    val categories: List<Category>,
+    val novelCategories: List<app.sorareader.domain.model.NovelCategory>,
+)
 
 interface SourceCatalog {
     fun availableSources(): List<SourceDescriptor>
@@ -53,6 +64,21 @@ interface RepositoryStore {
     suspend fun addRepository(url: String)
     suspend fun updateRepository(repo: Repository)
     suspend fun deleteRepository(id: Long)
+    suspend fun snapshot(): List<Repository>
+    suspend fun restore(repositories: List<Repository>)
+}
+
+/** Persisted JSON-manifest registry. It deliberately has no API for executing plugin code. */
+interface PluginRegistryStore {
+    fun observePlugins(): Flow<List<PluginManifest>>
+    suspend fun savePlugin(plugin: PluginManifest)
+    suspend fun setEnabled(id: String, enabled: Boolean)
+    suspend fun deletePlugin(id: String)
+}
+
+interface BackupRepository {
+    suspend fun exportJson(): String
+    suspend fun importJson(json: String)
 }
 
 interface DownloadManager {

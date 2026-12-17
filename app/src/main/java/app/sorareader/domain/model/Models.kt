@@ -98,6 +98,8 @@ data class PluginManifest(
     val customJS: String? = null,
     val customCSS: String? = null,
     val hasSettings: Boolean = false,
+    /** Registry state only; legacy plugin code is never executed by the native app. */
+    val enabled: Boolean = true,
 )
 
 @Serializable
@@ -134,4 +136,37 @@ data class BackupOptions(
     val categories: Boolean = true,
     val repositories: Boolean = true,
     val settings: Boolean = true,
+)
+
+@Serializable
+data class BackupDocument(
+    val schemaVersion: Int = 1,
+    val exportedAt: Long,
+    val novels: List<NovelBackup> = emptyList(),
+    val categories: List<Category> = emptyList(),
+    val novelCategories: List<NovelCategory> = emptyList(),
+    val repositories: List<Repository> = emptyList(),
+    val settings: AppPreferencesBackup? = null,
+)
+
+@Serializable
+data class NovelBackup(val novel: Novel, val chapters: List<Chapter> = emptyList())
+
+@Serializable
+data class AppPreferencesBackup(
+    val dynamicColor: Boolean = true,
+    val amoled: Boolean = false,
+    val incognito: Boolean = false,
+    val wifiOnlyDownloads: Boolean = true,
+    val reader: ReaderSettingsBackup = ReaderSettingsBackup(),
+)
+
+@Serializable
+data class ReaderSettingsBackup(
+    val fontSize: Float = 16f,
+    val lineHeight: Float = 1.6f,
+    val padding: Int = 16,
+    val keepScreenOn: Boolean = true,
+    val fullscreen: Boolean = true,
+    val theme: String = "system",
 )

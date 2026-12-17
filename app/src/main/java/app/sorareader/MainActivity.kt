@@ -33,6 +33,7 @@ import app.sorareader.ui.navigation.MoreRoute
 import app.sorareader.ui.navigation.NovelRoute
 import app.sorareader.ui.navigation.ReaderRoute
 import app.sorareader.ui.navigation.RepositoriesRoute
+import app.sorareader.ui.navigation.PluginsRoute
 import app.sorareader.ui.navigation.DownloadsRoute
 import app.sorareader.ui.navigation.CategoriesRoute
 import app.sorareader.ui.navigation.AboutRoute
@@ -48,6 +49,7 @@ import app.sorareader.ui.screens.reader.ReaderScreen
 import app.sorareader.ui.screens.downloads.DownloadsScreen
 import app.sorareader.ui.screens.categories.CategoriesScreen
 import app.sorareader.ui.screens.settings.RepositoriesScreen
+import app.sorareader.ui.screens.plugins.PluginsScreen
 import app.sorareader.ui.screens.settings.AboutScreen
 import app.sorareader.ui.screens.stats.StatsScreen
 import app.sorareader.ui.screens.settings.SettingsScreen
@@ -97,13 +99,14 @@ fun SoraReaderRoot() {
                 composable<UpdatesRoute> { UpdatesScreen(onOpenNovel = { navController.navigate(NovelRoute(it)) }) }
                 composable<HistoryRoute> { HistoryScreen(onOpenChapter = { novelId, chapterId -> navController.navigate(ReaderRoute(novelId, chapterId)) }) }
                 composable<BrowseRoute> { BrowseScreen(onOpenNovel = { navController.navigate(NovelRoute(it)) }) }
-                composable<MoreRoute> { MoreScreen(onOpenSettings = { navController.navigate(SettingsRoute) }, onOpenRepositories = { navController.navigate(RepositoriesRoute) }, onOpenDownloads = { navController.navigate(DownloadsRoute) }, onOpenCategories = { navController.navigate(CategoriesRoute) }, onOpenAbout = { navController.navigate(AboutRoute) }, onOpenStats = { navController.navigate(StatsRoute) }) }
+                composable<MoreRoute> { MoreScreen(onOpenSettings = { navController.navigate(SettingsRoute) }, onOpenRepositories = { navController.navigate(RepositoriesRoute) }, onOpenPlugins = { navController.navigate(PluginsRoute) }, onOpenDownloads = { navController.navigate(DownloadsRoute) }, onOpenCategories = { navController.navigate(CategoriesRoute) }, onOpenAbout = { navController.navigate(AboutRoute) }, onOpenStats = { navController.navigate(StatsRoute) }) }
                 composable<DownloadsRoute> { DownloadsScreen(onBack = { navController.popBackStack() }) }
                 composable<CategoriesRoute> { CategoriesScreen(onBack = { navController.popBackStack() }) }
                 composable<AboutRoute> { AboutScreen(onBack = { navController.popBackStack() }) }
                 composable<StatsRoute> { StatsScreen(onBack = { navController.popBackStack() }) }
                 composable<SettingsRoute> { SettingsScreen(onBack = { navController.popBackStack() }) }
                 composable<RepositoriesRoute> { RepositoriesScreen(onBack = { navController.popBackStack() }) }
+                composable<PluginsRoute> { PluginsScreen(onBack = { navController.popBackStack() }) }
                 composable<NovelRoute> { entry ->
                     val route = entry.toRoute<NovelRoute>()
                     NovelDetailScreen(novelId = route.novelId, onBack = { navController.popBackStack() }, onOpenChapter = { navController.navigate(ReaderRoute(route.novelId, it)) })

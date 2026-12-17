@@ -13,6 +13,7 @@ import app.sorareader.ui.screens.library.LibraryViewModel
 import app.sorareader.ui.screens.novel.NovelDetailViewModel
 import app.sorareader.ui.screens.reader.ReaderViewModel
 import app.sorareader.ui.screens.settings.RepositoriesViewModel
+import app.sorareader.ui.screens.plugins.PluginsViewModel
 import app.sorareader.ui.screens.settings.SettingsViewModel
 import app.sorareader.ui.screens.stats.StatsViewModel
 import app.sorareader.ui.screens.updates.UpdatesViewModel
@@ -25,8 +26,9 @@ object AppViewModelProvider {
         initializer { ReaderViewModel(app().container.novelRepository, app().container.sourceCatalog, app().applicationContext) }
         initializer { HistoryViewModel(app().container.novelRepository) }
         initializer { UpdatesViewModel(app().container.novelRepository) }
-        initializer { SettingsViewModel(app().container.settings) }
+        initializer { SettingsViewModel(app().container.settings, app().container.backupRepository) }
         initializer { RepositoriesViewModel(app().container.repositoryStore) }
+        initializer { PluginsViewModel(app().container.pluginRegistryStore, app().container.repositoryBackedSourceCatalog) }
         initializer { DownloadsViewModel(app().container.downloadManager) }
         initializer { CategoriesViewModel(app().container.novelRepository) }
         initializer { StatsViewModel(app().container.novelRepository) }

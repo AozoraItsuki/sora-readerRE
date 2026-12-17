@@ -12,10 +12,13 @@ import app.sorareader.data.local.entity.NovelCategoryEntity
 import app.sorareader.data.local.entity.NovelEntity
 import app.sorareader.data.local.entity.ReadingHistoryEntity
 import app.sorareader.data.local.entity.RepositoryEntity
+import app.sorareader.data.local.entity.PluginManifestEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NovelDao {
+    @Query("SELECT * FROM novels ORDER BY id ASC")
+    suspend fun getAll(): List<NovelEntity>
     @Query("SELECT * FROM novels WHERE inLibrary = 1 ORDER BY COALESCE(lastReadAt, lastUpdatedAt, 0) DESC")
     fun observeLibrary(): Flow<List<NovelEntity>>
 
@@ -34,6 +37,9 @@ interface NovelDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(novel: NovelEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(novels: List<NovelEntity>)
+
     @Update
     suspend fun update(novel: NovelEntity)
 
@@ -49,12 +55,17 @@ interface NovelDao {
     @Query("DELETE FROM novels WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("DELETE FROM novels")
+    suspend fun clearAll()
+
     @Query("SELECT COUNT(*) FROM novels WHERE inLibrary = 1")
     fun observeLibraryCount(): Flow<Int>
 }
 
 @Dao
 interface ChapterDao {
+    @Query("SELECT * FROM chapters ORDER BY id ASC")
+    suspend fun getAll(): List<ChapterEntity>
     @Query("SELECT * FROM chapters WHERE novelId = :novelId ORDER BY position ASC, number ASC")
     fun observeByNovel(novelId: Long): Flow<List<ChapterEntity>>
 
@@ -97,6 +108,9 @@ interface ChapterDao {
     @Query("DELETE FROM chapters WHERE novelId = :novelId")
     suspend fun deleteByNovel(novelId: Long)
 
+    @Query("DELETE FROM chapters")
+    suspend fun clearAll()
+
     @Query("SELECT COUNT(*) FROM chapters WHERE novelId = :novelId")
     suspend fun countByNovel(novelId: Long): Int
 
@@ -109,6 +123,14 @@ interface ChapterDao {
 
 @Dao
 interface CategoryDao {
+    @Query("SELECT * FROM novel_categories ORDER BY novelId, categoryId")
+    suspend fun getAllNovelCategories(): List<NovelCategoryEntity>
+
+    @Query("DELETE FROM novel_categories")
+    suspend fun clearAllNovelCategories()
+
+    @Query("DELETE FROM categories")
+    suspend fun clearAll()
     @Query("SELECT * FROM categories ORDER BY sort ASC, name ASC")
     fun observeAll(): Flow<List<CategoryEntity>>
 
@@ -146,6 +168,11 @@ interface CategoryDao {
 @Dao
 interface RepositoryDao {
     @Query("SELECT * FROM repositories ORDER BY id ASC")
+    suspend fun getAll(): List<RepositoryEntity>
+
+    @Query("DELETE FROM repositories")
+    suspend fun clearAll()
+    @Query("SELECT * FROM repositories ORDER BY id ASC")
     fun observeAll(): Flow<List<RepositoryEntity>>
 
     @Query("SELECT * FROM repositories WHERE enabled = 1 ORDER BY id ASC")
@@ -154,11 +181,29 @@ interface RepositoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(repo: RepositoryEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(repositories: List<RepositoryEntity>)
+
     @Update
     suspend fun update(repo: RepositoryEntity)
 
     @Query("DELETE FROM repositories WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface PluginManifestDao {
+    @Query("SELECT * FROM plugin_manifests ORDER BY name COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<PluginManifestEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(plugin: PluginManifestEntity)
+
+    @Query("UPDATE plugin_manifests SET enabled = :enabled WHERE id = :id")
+    suspend fun setEnabled(id: String, enabled: Boolean)
+
+    @Query("DELETE FROM plugin_manifests WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 @Dao

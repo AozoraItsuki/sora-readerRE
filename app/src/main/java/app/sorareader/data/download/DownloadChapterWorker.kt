@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import app.sorareader.SoraReaderApp
 import app.sorareader.domain.model.DownloadStatus
+import app.sorareader.domain.repository.SourceVerificationRequired
 
 class DownloadChapterWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
@@ -22,13 +23,21 @@ class DownloadChapterWorker(appContext: Context, params: WorkerParameters) : Cor
             val content = app.container.sourceCatalog.fetchChapterContent(novel.sourceId, chapter.url)
             val dir = java.io.File(applicationContext.filesDir, "downloads/$novelId").also { it.mkdirs() }
             val file = java.io.File(dir, "$chapterId.txt")
-            file.writeText(content.paragraphs.joinToString("\n\n"))
+            val temp = java.io.File(dir, "$chapterId.txt.tmp")
+            temp.writeText(content.paragraphs.joinToString("\n\n"))
+            if (file.exists()) check(file.delete()) { "Unable to replace chapter cache" }
+            check(temp.renameTo(file)) { "Unable to commit chapter cache" }
             repo.markChapterDownloaded(chapterId, true, file.absolutePath)
             dm?.mark(taskId, DownloadStatus.COMPLETED)
             Result.success()
         }.getOrElse {
-            dm?.mark(taskId, DownloadStatus.FAILED, it.message)
-            Result.failure()
+            if (it is SourceVerificationRequired || runAttemptCount >= 2) {
+                dm?.mark(taskId, DownloadStatus.FAILED, it.message)
+                Result.failure()
+            } else {
+                dm?.mark(taskId, DownloadStatus.QUEUED, it.message)
+                Result.retry()
+            }
         }
     }
 }

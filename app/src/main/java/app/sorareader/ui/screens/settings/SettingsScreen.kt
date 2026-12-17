@@ -1,5 +1,7 @@
 package app.sorareader.ui.screens.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,6 +34,17 @@ import app.sorareader.ui.AppViewModelProvider
 @Composable
 fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel(factory = AppViewModelProvider.Factory)) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) vm.exportJson { text -> context.contentResolver.openOutputStream(uri)?.use { it.writer().use { writer -> writer.write(text) } } }
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) context.contentResolver.openInputStream(uri)?.use { input ->
+            vm.importJson(input.reader().use { it.readText() }) { result ->
+                Toast.makeText(context, if (result.isSuccess) "Backup imported" else "Backup import failed", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     Scaffold(topBar = { LargeTopAppBar(title = { Text("Settings") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }) }) { inner ->
         Column(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState())) {
             Section("Appearance")
@@ -38,6 +54,11 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel(factory
             Toggle("Incognito mode", "Pause reading history while enabled", prefs.incognito, vm::setIncognito)
             Section("Downloads")
             Toggle("Wi-Fi only", "Download chapters only on Wi-Fi", prefs.wifiOnlyDownloads, vm::setWifiOnly)
+            Section("Backup")
+            ListItem(headlineContent = { Text("Export backup") }, supportingContent = { Text("Save novels, chapters, categories, repositories, and settings as versioned JSON") },
+                modifier = Modifier, trailingContent = { androidx.compose.material3.TextButton(onClick = { createBackup.launch("sora-reader-backup.json") }) { Text("Save") } })
+            ListItem(headlineContent = { Text("Import backup") }, supportingContent = { Text("Replace local library data from a JSON backup") },
+                modifier = Modifier, trailingContent = { androidx.compose.material3.TextButton(onClick = { openBackup.launch(arrayOf("application/json", "text/json", "text/plain")) }) { Text("Open") } })
             Section("Reader")
             ListItem(headlineContent = { Text("Font size") }, supportingContent = { Text("${prefs.reader.fontSize.toInt()}sp") })
             ListItem(headlineContent = { Text("Line height") }, supportingContent = { Text(String.format("%.1f", prefs.reader.lineHeight)) })

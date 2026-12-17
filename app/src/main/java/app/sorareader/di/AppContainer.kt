@@ -2,9 +2,13 @@ package app.sorareader.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.sorareader.data.download.SimpleDownloadManager
+import app.sorareader.data.backup.JsonBackupRepository
 import app.sorareader.data.local.db.SoraDatabase
 import app.sorareader.data.repository.RepositoryStoreImpl
+import app.sorareader.data.plugin.PluginRegistryStoreImpl
 import app.sorareader.data.repository.RoomNovelRepository
 import app.sorareader.data.settings.AppSettingsStore
 import app.sorareader.data.source.RepositoryBackedSourceCatalog
@@ -13,6 +17,8 @@ import app.sorareader.domain.repository.DownloadManager
 import app.sorareader.domain.repository.NovelRepository
 import app.sorareader.domain.repository.RepositoryStore
 import app.sorareader.domain.repository.SourceCatalog
+import app.sorareader.domain.repository.PluginRegistryStore
+import app.sorareader.domain.repository.BackupRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -28,16 +34,37 @@ class AppContainer(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     val httpClient = HttpClient(OkHttp) { install(ContentNegotiation) { json(json) } }
 
+    private val migration2To3 = object : Migration(2, 3) {
+        override fun migrate(database: SupportSQLiteDatabase) {
+            database.execSQL("""
+                CREATE TABLE IF NOT EXISTS plugin_manifests (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    site TEXT NOT NULL,
+                    lang TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    manifestUrl TEXT NOT NULL,
+                    iconUrl TEXT,
+                    hasSettings INTEGER NOT NULL,
+                    enabled INTEGER NOT NULL
+                )
+            """.trimIndent())
+        }
+    }
+
     val database: SoraDatabase = Room.databaseBuilder(
         context.applicationContext,
         SoraDatabase::class.java,
         "sora-reader.db",
-    ).build()
+    ).addMigrations(migration2To3).build()
 
     val novelRepository: NovelRepository = RoomNovelRepository(database)
     val repositoryStore: RepositoryStore = RepositoryStoreImpl(database)
-    val sourceCatalog: SourceCatalog = RepositoryBackedSourceCatalog(repositoryStore, httpClient, json, SimpleSourceCatalog())
+    val pluginRegistryStore: PluginRegistryStore = PluginRegistryStoreImpl(database)
+    val repositoryBackedSourceCatalog = RepositoryBackedSourceCatalog(repositoryStore, httpClient, json, SimpleSourceCatalog())
+    val sourceCatalog: SourceCatalog = repositoryBackedSourceCatalog
     val settings: AppSettingsStore = AppSettingsStore(context.applicationContext)
+    val backupRepository: BackupRepository = JsonBackupRepository(novelRepository, repositoryStore, settings, json)
     val downloadManager: DownloadManager = SimpleDownloadManager(context.applicationContext).also { SimpleDownloadManager.instance = it }
 
     init {

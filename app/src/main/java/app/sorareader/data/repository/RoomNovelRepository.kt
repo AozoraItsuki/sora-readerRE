@@ -10,11 +10,15 @@ import app.sorareader.domain.model.Category
 import app.sorareader.domain.model.Chapter
 import app.sorareader.domain.model.HistoryEntry
 import app.sorareader.domain.model.Novel
+import app.sorareader.domain.model.NovelCategory
 import app.sorareader.domain.repository.NovelRepository
+import app.sorareader.domain.repository.LibrarySnapshot
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 class RoomNovelRepository(db: SoraDatabase) : NovelRepository {
+    private val db = db
     private val novels = db.novelDao()
     private val chapters = db.chapterDao()
     private val categories = db.categoryDao()
@@ -97,5 +101,35 @@ class RoomNovelRepository(db: SoraDatabase) : NovelRepository {
         val unread = chapters.countUnreadByNovel(novelId)
         val downloaded = chapters.countDownloadedByNovel(novelId)
         novels.update(novel.copy(totalChapters = total, chaptersUnread = unread, chaptersDownloaded = downloaded))
+    }
+
+    override suspend fun snapshot(): LibrarySnapshot = LibrarySnapshot(
+        novels = novels.getAll().map { it.toDomain() },
+        chapters = chapters.getAll().map { it.toDomain() },
+        categories = categories.getAll().map { it.toDomain() },
+        novelCategories = categories.getAllNovelCategories().map { it.toDomain() },
+    )
+
+    override suspend fun restore(snapshot: LibrarySnapshot) {
+        require(snapshot.novels.all { it.id > 0L }) { "Invalid novel IDs" }
+        require(snapshot.novels.map { it.id }.let { ids -> ids.size == ids.toSet().size }) { "Duplicate novel IDs" }
+        require(snapshot.categories.all { it.id > 0L }) { "Invalid category IDs" }
+        require(snapshot.categories.map { it.id }.let { ids -> ids.size == ids.toSet().size }) { "Duplicate category IDs" }
+        require(snapshot.chapters.all { it.id > 0L }) { "Invalid chapter IDs" }
+        require(snapshot.chapters.map { it.id }.let { ids -> ids.size == ids.toSet().size }) { "Duplicate chapter IDs" }
+        require(snapshot.chapters.all { chapter -> snapshot.novels.any { it.id == chapter.novelId } }) { "Chapter references missing novel" }
+        require(snapshot.novelCategories.all { link ->
+            snapshot.novels.any { it.id == link.novelId } && snapshot.categories.any { it.id == link.categoryId }
+        }) { "Category link references missing entity" }
+        db.withTransaction {
+            categories.clearAllNovelCategories()
+            chapters.clearAll()
+            novels.clearAll()
+            categories.clearAll()
+            novels.upsertAll(snapshot.novels.map { it.toEntity() })
+            chapters.upsertAll(snapshot.chapters.map { it.toEntity() })
+            snapshot.categories.forEach { categories.insert(it.toEntity()) }
+            snapshot.novelCategories.forEach { categories.insertNovelCategory(it.toEntity()) }
+        }
     }
 }

@@ -9,6 +9,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import app.sorareader.domain.model.AppPreferencesBackup
+import app.sorareader.domain.model.ReaderSettingsBackup
 
 private val Context.dataStore by preferencesDataStore("sora_settings")
 
@@ -66,4 +69,24 @@ class AppSettingsStore(private val context: Context) {
     suspend fun setWifiOnly(v: Boolean) = context.dataStore.edit { it[K.wifiOnly] = v }
     suspend fun setFontSize(v: Float) = context.dataStore.edit { it[K.fontSize] = v }
     suspend fun setLineHeight(v: Float) = context.dataStore.edit { it[K.lineHeight] = v }
+
+    suspend fun snapshot(): AppPreferencesBackup {
+        val value = preferences.first()
+        return AppPreferencesBackup(value.dynamicColor, value.amoled, value.incognito, value.wifiOnlyDownloads,
+            ReaderSettingsBackup(value.reader.fontSize, value.reader.lineHeight, value.reader.padding,
+                value.reader.keepScreenOn, value.reader.fullscreen, value.reader.theme))
+    }
+
+    suspend fun restore(value: AppPreferencesBackup) = context.dataStore.edit {
+        it[K.dynamicColor] = value.dynamicColor
+        it[K.amoled] = value.amoled
+        it[K.incognito] = value.incognito
+        it[K.wifiOnly] = value.wifiOnlyDownloads
+        it[K.fontSize] = value.reader.fontSize
+        it[K.lineHeight] = value.reader.lineHeight
+        it[K.padding] = value.reader.padding
+        it[K.keepScreenOn] = value.reader.keepScreenOn
+        it[K.fullscreen] = value.reader.fullscreen
+        it[K.readerTheme] = value.reader.theme
+    }
 }

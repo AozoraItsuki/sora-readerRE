@@ -14,4 +14,9 @@ class RepositoryStoreImpl(db: SoraDatabase) : RepositoryStore {
     override suspend fun addRepository(url: String) { dao.insert(RepositoryEntity(url = url.trim())) }
     override suspend fun updateRepository(repo: Repository) { dao.update(RepositoryEntity(id = repo.id, url = repo.url, enabled = repo.enabled)) }
     override suspend fun deleteRepository(id: Long) { dao.delete(id) }
+    override suspend fun snapshot(): List<Repository> = dao.getAll().map { it.toDomain() }
+    override suspend fun restore(repositories: List<Repository>) {
+        dao.clearAll()
+        dao.insertAll(repositories.map { RepositoryEntity(it.id, it.url, it.enabled) })
+    }
 }

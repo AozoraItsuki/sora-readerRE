@@ -11,6 +11,7 @@ import app.sorareader.domain.model.Novel
 import app.sorareader.domain.model.NovelCategory
 import app.sorareader.domain.model.NovelStatus
 import app.sorareader.domain.model.Repository
+import app.sorareader.domain.model.PluginManifest
 
 @Entity(
     tableName = "novels",
@@ -79,6 +80,19 @@ data class RepositoryEntity(
     val enabled: Boolean = true,
 )
 
+@Entity(tableName = "plugin_manifests")
+data class PluginManifestEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val site: String,
+    val lang: String,
+    val version: String,
+    val manifestUrl: String,
+    val iconUrl: String? = null,
+    val hasSettings: Boolean = false,
+    val enabled: Boolean = true,
+)
+
 @Entity(
     tableName = "reading_history",
     foreignKeys = [ForeignKey(entity = ChapterEntity::class, parentColumns = ["id"], childColumns = ["chapterId"], onDelete = ForeignKey.CASCADE)],
@@ -126,8 +140,17 @@ fun Chapter.toEntity() = ChapterEntity(
 fun CategoryEntity.toDomain() = Category(id = id, name = name, sort = sort)
 fun Category.toEntity() = CategoryEntity(id = id, name = name, sort = sort)
 fun NovelCategoryEntity.toDomain() = NovelCategory(novelId, categoryId)
+fun NovelCategory.toEntity() = NovelCategoryEntity(novelId, categoryId)
 fun RepositoryEntity.toDomain() = Repository(id = id, url = url, enabled = enabled)
 fun Repository.toEntity() = RepositoryEntity(id = id, url = url, enabled = enabled)
+fun PluginManifestEntity.toDomain() = PluginManifest(
+    id = id, name = name, site = site, lang = lang, version = version,
+    url = manifestUrl, iconUrl = iconUrl, hasSettings = hasSettings, enabled = enabled,
+)
+fun PluginManifest.toEntity() = PluginManifestEntity(
+    id = id, name = name, site = site, lang = lang, version = version,
+    manifestUrl = url, iconUrl = iconUrl, hasSettings = hasSettings, enabled = enabled,
+)
 
 private fun List<String>.encodeList() = joinToString("|") { it.replace("|", " ") }
 private fun String.decodeList() = split("|").map { it.trim() }.filter { it.isNotEmpty() }

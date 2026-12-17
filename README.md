@@ -21,6 +21,12 @@ app stops at a challenge and lets the user verify through the original HTTPS
 page; it does not bypass the challenge, automate it, or transfer verification
 cookies.
 
+The source/plugin pass adds a persisted JSON-manifest registry with stable
+identity, install, enable/disable, delete, and refresh actions. Legacy
+JavaScript plugins are deliberately not executed; `customJS` and `customCSS`
+remain unsupported. Downloads use unique WorkManager jobs, cancellation tags,
+exponential retry, and atomic temporary-file replacement.
+
 The standalone version is kept in root `gradle.properties` as
 `appVersionName`; it does not depend on the legacy monorepo's `package.json`.
 

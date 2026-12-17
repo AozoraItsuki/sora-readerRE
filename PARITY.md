@@ -5,10 +5,10 @@ Status: **in progress**. Honest parity tracker for this Kotlin+Compose Material 
 ## Core
 - [x] Native Android project (Kotlin, Compose, Material 3, Gradle Kotlin DSL)
 - [x] Room schema: novels/chapters/categories/novel_categories/repositories/reading_history
-- [~] Room migration safety: `exportSchema = false` (no committed schemas, KSP schemaLocation removed), no migrations declared; schema changes fail instead of destructively deleting data
+- [~] Room migration safety: `exportSchema = false`; explicit 2→3 migration adds the persisted manifest registry; future schema changes still require migrations and must not destructively delete data
 - [x] DataStore settings foundation
 - [x] Navigation suite: Library/Updates/History/Browse/More
-- [~] Source system - `SourceCatalog` + demo + JSON manifest skeleton/remote catalog; no JS plugin runtime parity
+- [~] Source system - demo + cached HTTPS JSON catalogs + persisted manifest registry with enable/disable/delete; no JS plugin runtime parity
 - [~] Repository management - basic add/delete UI; remote fetch/install parity incomplete
 - [~] Cloudflare/Turnstile handling: challenge responses are surfaced for manual HTTPS browser verification; legacy JS plugin/CDP automation is not ported
 
@@ -28,9 +28,9 @@ Status: **in progress**. Honest parity tracker for this Kotlin+Compose Material 
 - [ ] Custom reader themes/CSS/JS, volume/S-Pen, auto-scroll parity
 
 ## Downloads / Storage / Backup
-- [~] WorkManager download manager/worker + Downloads screen (no FGS/parallel/retry/Tor/proxy/notification parity)
+- [~] WorkManager download manager/worker + Downloads screen with unique work tags, cancellation, exponential retry, and atomic cache writes (no FGS/parallel/Tor/proxy/notification parity)
 - [~] Data extraction rules (API 31+) exclude the Room DB and DataStore prefs from cloud backup/device transfer; other data still eligible; no legacy `fullBackupContent` rules for API 26–30
-- [~] Backup placeholder manager only
+- [~] Versioned JSON backup with SAF export/import, validation, transactional library replacement, repositories, and settings (no ZIP/Drive/self-host parity)
 - [ ] SAF/shared storage migration parity
 - [ ] EPUB/PDF import/export parity
 - [ ] Backup local ZIP/Drive/self-host parity

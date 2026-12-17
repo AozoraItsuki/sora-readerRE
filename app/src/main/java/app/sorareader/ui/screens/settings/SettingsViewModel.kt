@@ -4,12 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.sorareader.data.settings.AppPreferences
 import app.sorareader.data.settings.AppSettingsStore
+import app.sorareader.domain.repository.BackupRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class SettingsViewModel(private val store: AppSettingsStore) : ViewModel() {
+class SettingsViewModel(private val store: AppSettingsStore, private val backup: BackupRepository) : ViewModel() {
     val prefs: StateFlow<AppPreferences> = store.preferences
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppPreferences())
 
@@ -19,4 +20,8 @@ class SettingsViewModel(private val store: AppSettingsStore) : ViewModel() {
     fun setWifiOnly(v: Boolean) = viewModelScope.launch { store.setWifiOnly(v) }
     fun setFontSize(v: Float) = viewModelScope.launch { store.setFontSize(v) }
     fun setLineHeight(v: Float) = viewModelScope.launch { store.setLineHeight(v) }
+    fun exportJson(onReady: (String) -> Unit) = viewModelScope.launch { onReady(backup.exportJson()) }
+    fun importJson(text: String, onDone: (Result<Unit>) -> Unit) = viewModelScope.launch {
+        onDone(runCatching { backup.importJson(text) })
+    }
 }
