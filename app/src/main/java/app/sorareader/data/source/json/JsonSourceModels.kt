@@ -3,8 +3,10 @@ package app.sorareader.data.source.json
 import kotlinx.serialization.Serializable
 
 /**
- * Simple MVP source format. This is intentionally not the old JS plugin runtime.
- * It can be hosted as JSON and mapped to SourceCatalog.
+ * Declarative source metadata. This is intentionally not the old JS plugin
+ * runtime. RemoteJsonSourceCatalog currently consumes a complete payload at
+ * the repository URL; endpoint fields are reserved until a typed endpoint
+ * adapter is added and must not be treated as executable/plugin rules.
  */
 @Serializable
 data class JsonSourceManifest(

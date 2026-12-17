@@ -9,6 +9,7 @@ import app.sorareader.domain.repository.NovelRepository
 import app.sorareader.domain.repository.RepositoryStore
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.net.URI
 
 /** Versioned JSON backup of user-owned library, sources, and preferences. */
 class JsonBackupRepository(
@@ -52,11 +53,18 @@ class JsonBackupRepository(
         require(document.repositories.map { it.url }.let { urls -> urls.size == urls.toSet().size }) {
             "Duplicate repository URLs"
         }
-        require(document.repositories.all { it.url.startsWith("https://") }) { "Repositories must use HTTPS" }
+        val repositoryIds = document.repositories.map { it.id }
+        require(repositoryIds.all { it > 0L }) { "Invalid repository IDs" }
+        require(repositoryIds.size == repositoryIds.toSet().size) { "Duplicate repository IDs" }
+        require(document.repositories.all { repositoryUrl(it.url) != null }) { "Repositories must use valid HTTPS URLs" }
         val novelsInBackup = document.novels.map { it.novel }
         val chaptersInBackup = document.novels.flatMap { it.chapters }
         novels.restore(LibrarySnapshot(novelsInBackup, chaptersInBackup, document.categories, document.novelCategories))
         repositories.restore(document.repositories)
         document.settings?.let { settings.restore(it) }
+    }
+
+    private fun repositoryUrl(value: String): URI? = runCatching { URI(value) }.getOrNull()?.takeIf {
+        it.scheme.equals("https", ignoreCase = true) && !it.host.isNullOrBlank() && it.rawUserInfo == null
     }
 }

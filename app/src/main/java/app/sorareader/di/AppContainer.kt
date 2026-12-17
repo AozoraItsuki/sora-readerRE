@@ -61,11 +61,17 @@ class AppContainer(context: Context) {
     val novelRepository: NovelRepository = RoomNovelRepository(database)
     val repositoryStore: RepositoryStore = RepositoryStoreImpl(database)
     val pluginRegistryStore: PluginRegistryStore = PluginRegistryStoreImpl(database)
-    val repositoryBackedSourceCatalog = RepositoryBackedSourceCatalog(repositoryStore, httpClient, json, SimpleSourceCatalog())
+    val repositoryBackedSourceCatalog = RepositoryBackedSourceCatalog(
+        repositoryStore,
+        httpClient,
+        json,
+        SimpleSourceCatalog(),
+        pluginRegistryStore,
+    )
     val sourceCatalog: SourceCatalog = repositoryBackedSourceCatalog
     val settings: AppSettingsStore = AppSettingsStore(context.applicationContext)
     val backupRepository: BackupRepository = JsonBackupRepository(novelRepository, repositoryStore, settings, json)
-    val downloadManager: DownloadManager = SimpleDownloadManager(context.applicationContext).also { SimpleDownloadManager.instance = it }
+    val downloadManager: DownloadManager = SimpleDownloadManager(context.applicationContext)
 
     init {
         scope.launch { database.categoryDao().ensureDefault() }

@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import app.sorareader.SoraReaderApp
-import app.sorareader.domain.model.DownloadStatus
 import app.sorareader.domain.repository.SourceVerificationRequired
+import kotlinx.coroutines.CancellationException
+import androidx.work.workDataOf
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class DownloadChapterWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
@@ -14,8 +17,6 @@ class DownloadChapterWorker(appContext: Context, params: WorkerParameters) : Cor
         val novelId = inputData.getLong("novelId", -1L)
         if (chapterId <= 0 || novelId <= 0) return Result.failure()
         val app = applicationContext as? SoraReaderApp ?: return Result.failure()
-        val dm = SimpleDownloadManager.instance
-        dm?.mark(taskId, DownloadStatus.RUNNING)
         return runCatching {
             val repo = app.container.novelRepository
             val chapter = repo.getChapterById(chapterId) ?: error("Chapter missing")
@@ -23,19 +24,21 @@ class DownloadChapterWorker(appContext: Context, params: WorkerParameters) : Cor
             val content = app.container.sourceCatalog.fetchChapterContent(novel.sourceId, chapter.url)
             val dir = java.io.File(applicationContext.filesDir, "downloads/$novelId").also { it.mkdirs() }
             val file = java.io.File(dir, "$chapterId.txt")
-            val temp = java.io.File(dir, "$chapterId.txt.tmp")
+            val temp = java.io.File.createTempFile("$chapterId-", ".txt.tmp", dir)
             temp.writeText(content.paragraphs.joinToString("\n\n"))
-            if (file.exists()) check(file.delete()) { "Unable to replace chapter cache" }
-            check(temp.renameTo(file)) { "Unable to commit chapter cache" }
+            runCatching {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            }.getOrElse { error ->
+                temp.delete()
+                throw error
+            }
             repo.markChapterDownloaded(chapterId, true, file.absolutePath)
-            dm?.mark(taskId, DownloadStatus.COMPLETED)
             Result.success()
         }.getOrElse {
+            if (it is CancellationException) throw it
             if (it is SourceVerificationRequired || runAttemptCount >= 2) {
-                dm?.mark(taskId, DownloadStatus.FAILED, it.message)
-                Result.failure()
+                Result.failure(workDataOf("error" to (it.message ?: "Download failed")))
             } else {
-                dm?.mark(taskId, DownloadStatus.QUEUED, it.message)
                 Result.retry()
             }
         }
