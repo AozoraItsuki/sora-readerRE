@@ -16,22 +16,22 @@ import java.net.URLEncoder
  * - Query/page substitution uses URL encoding; no script execution is involved.
  */
 fun resolveSourceUrl(base: String, path: String): String? {
-    // Absolute templates are allowed only when they are valid HTTPS URLs.
-    if (ABSOLUTE_URL.matches(path)) return httpsSourceUrl(path)?.toASCIIString()
+    // Any absolute URL template (with scheme) must itself be a valid HTTPS URL.
+    if (path.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*"))) return httpsSourceUrl(path)?.toASCIIString()
     val baseUri = httpsSourceUrl(base) ?: return null
-    val authority = buildString {
-        append(baseUri.scheme).append("://").append(baseUri.host)
-        if (baseUri.port > 0) append(':').append(baseUri.port)
-    }
+    val authority = "${baseUri.scheme}://${baseUri.host}${if (baseUri.port > 0) ":" + baseUri.port else ""}"
     val target = when {
         path.startsWith("/") -> path
         baseUri.path.isEmpty() -> "/" + path
         else -> baseUri.path.substringBeforeLast('/', "") + "/" + path
     }
-    return httpsSourceUrl(authority + normalizePath(target))?.toASCIIString()
+    val normalized = normalizePath(target)
+    val result = "$authority$normalized"
+    // Keep {q}/{page} braces raw (URI would reject them); only enforce HTTPS host.
+    return result.takeIf { it.startsWith("https://") }
 }
 
-private val ABSOLUTE_URL = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")
+private val ABSOLUTE_URL = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
 
 /**
  * Joins and normalizes dot segments without percent-encoding placeholders such
@@ -57,14 +57,26 @@ private fun normalizePath(path: String): String {
 }
 
 fun fillEndpoint(template: String?, query: String, page: Int): String? {
-    if (template.isNullOrBlank()) return null
-    val encoded = URLEncoder.encode(query, "UTF-8")
+    if (template == null || template.isBlank()) return null
+    val encoded = encodeQuery(query)
     return template
         .replace("{q}", encoded)
         .replace("{page}", page.toString())
 }
 
 internal fun fillSingleUrl(template: String?, target: String): String? {
-    if (template.isNullOrBlank()) return null
+    if (template == null || template.isBlank()) return null
     return template.replace("{url}", target)
+}
+
+private fun encodeQuery(value: String): String {
+    val sb = StringBuilder()
+    for (ch in value) {
+        when {
+            ch.isLetterOrDigit() -> sb.append(ch)
+            ch == ' ' -> sb.append("%20")
+            else -> sb.append(URLEncoder.encode(ch.toString(), "UTF-8"))
+        }
+    }
+    return sb.toString()
 }
