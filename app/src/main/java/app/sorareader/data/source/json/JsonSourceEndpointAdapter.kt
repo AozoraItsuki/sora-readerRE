@@ -14,16 +14,11 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.net.URLEncoder
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 
 /**
  * Typed declarative JSON endpoint adapter for SoraReader Native.
@@ -33,8 +28,8 @@ import kotlin.time.TimeSource
  * customCSS, or any plugin code. Cloudflare/Turnstile challenges are surfaced as
  * [SourceVerificationRequired] for manual browser verification.
  *
- * Supported endpoint templates use {q} for query and {page} for pagination. Novel
- * and content endpoints use {url} for the full chapter/novel URL.
+ * Supported endpoint templates use {q} for query and {page} for pagination. Novel,
+ * chapters and content endpoints use {url} for the target URL.
  *
  * Backward compatible: if a repository returns a complete JsonSourcePayload at the
  * manifest URL, RemoteJsonSourceCatalog handles it instead.
@@ -45,21 +40,10 @@ class JsonSourceEndpointAdapter(
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SourceCatalog {
     private val id = manifest.id
-    private val loadLock = Mutex()
-    private var cachedManifest: Pair<TimeMark, JsonSourceManifest>? = null
+    private val base = manifest.manifestUrl.takeIf { it.isNotBlank() } ?: manifest.site
 
-    private val MAX_BODY_CHARS = 5_000_000
-
-    private suspend fun resolvedManifest(): JsonSourceManifest = loadLock.withLock {
-        cachedManifest?.let { (loadedAt, m) ->
-            if (loadedAt.elapsedNow() < 1.minutes) return@withLock m
-        }
-        cachedManifest = TimeSource.Monotonic.markNow() to manifest
-        manifest
-    }
-
-    private suspend fun fetchText(url: String): String? {
-        val uri = httpsSourceUrl(url) ?: return null
+    private suspend fun fetchText(url: String): String {
+        val uri = httpsSourceUrl(url) ?: error("Source endpoint requires a valid HTTPS URL")
         val response = client.get(uri.toASCIIString())
         val body = response.bodyAsText()
         if (isChallengeResponse(response.status.value, body, response.headers["cf-mitigated"])) {
@@ -69,37 +53,17 @@ class JsonSourceEndpointAdapter(
         return body.take(MAX_BODY_CHARS)
     }
 
-    private suspend fun fetchPayload(path: String?): JsonSourcePayload? {
-        val url = resolveUrl(path ?: "") ?: return null
-        val body = fetchText(url) ?: return null
-        return try {
-            json.decodeFromString(body)
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun resolveUrl(path: String): String? {
-        val base = manifest.manifestUrl.takeIf { it.isNotBlank() } ?: manifest.site
-        val baseUri = httpsSourceUrl(base) ?: return null
-        val resolved = baseUri.resolve(path)
-        return httpsSourceUrl(resolved.toASCIIString())?.toASCIIString()
-    }
-
-    private fun endpointUrl(template: String?, query: String, page: Int): String? {
+    private fun resolve(template: String?, values: Map<String, String>): String? {
         if (template.isNullOrBlank()) return null
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        return template
-            .replace("{q}", encoded)
-            .replace("{page}", page.toString())
-            .let { resolveUrl(it) }
+        var url = template
+        for ((key, value) in values) url = url.replace("{$key}", value)
+        return resolveSourceUrl(base, url)
     }
 
-    private fun singleUrl(template: String?, target: String): String? {
-        if (template.isNullOrBlank()) return null
-        return template
-            .replace("{url}", target)
-            .let { resolveUrl(it) }
+    private suspend fun fetchPayload(url: String?): JsonSourcePayload? {
+        if (url == null) return null
+        val body = fetchText(url)
+        return runCatching { json.decodeFromString<JsonSourcePayload>(body) }.getOrNull()
     }
 
     override fun availableSources(): List<SourceDescriptor> = listOf(
@@ -117,24 +81,29 @@ class JsonSourceEndpointAdapter(
 
     override suspend fun browse(sourceId: String, query: String, page: Int): List<Novel> {
         if (sourceId != id || page < 1) return emptyList()
-        val manifest = resolvedManifest()
-        val template = if (query.trim().isNotBlank()) manifest.endpoints?.search else manifest.endpoints?.browse
-        val url = endpointUrl(template, query, page)
+        val q = query.trim()
+        val searchTemplate = manifest.endpoints?.search
+        val usedSearch = q.isNotBlank() && searchTemplate != null
+        val template = if (usedSearch) searchTemplate else manifest.endpoints?.browse
+        val url = resolve(
+            template,
+            mapOf("q" to URLEncoder.encode(q, "UTF-8"), "page" to page.toString()),
+        ) ?: return emptyList()
         val payload = fetchPayload(url) ?: return emptyList()
-        val q = query.trim().lowercase()
-        return payload.novels
-            .filter { q.isEmpty() || it.title.lowercase().contains(q) || it.author.lowercase().contains(q) }
-            .map { it.toDomain(id) }
+        // Trust server-side search; filter locally only for the plain browse endpoint.
+        val novels = if (usedSearch) payload.novels else payload.novels.filter {
+            q.isEmpty() || it.title.lowercase().contains(q.lowercase()) || it.author.lowercase().contains(q.lowercase())
+        }
+        return novels.map { it.toDomain(id) }
     }
 
     override suspend fun fetchNovelDetails(sourceId: String, novelUrl: String): SourceNovel {
         if (sourceId != id) error("Unknown source: $sourceId")
-        val manifest = resolvedManifest()
-        val template = manifest.endpoints?.novel ?: error("Novel endpoint not configured for $id")
-        val url = singleUrl(template, novelUrl) ?: error("Invalid novel URL")
+        val url = resolve(manifest.endpoints?.novel, mapOf("url" to novelUrl))
+            ?: error("Novel endpoint not configured for $id")
         val payload = fetchPayload(url) ?: error("Novel endpoint returned no payload")
-        val n = payload.novels.firstOrNull { it.url == novelUrl } ?: error("Novel not found: $novelUrl")
-        val chapters = n.chapters.mapIndexed { i, c -> c.toDomain(0, i) }
+        val n = payload.novels.firstOrNull { it.url == novelUrl } ?: payload.novels.firstOrNull()
+            ?: error("Novel not found: $novelUrl")
         return SourceNovel(
             sourceId = id,
             url = n.url,
@@ -146,28 +115,39 @@ class JsonSourceEndpointAdapter(
             status = runCatching { NovelStatus.valueOf(n.status.uppercase()) }.getOrDefault(NovelStatus.UNKNOWN),
             genres = n.genres,
             tags = n.tags,
-            chapters = chapters,
+            chapters = n.chapters.mapIndexed { i, c -> c.toDomain(0, i) },
         )
     }
 
-    override suspend fun fetchChapters(sourceId: String, novelUrl: String): List<Chapter> =
-        fetchNovelDetails(sourceId, novelUrl).chapters
+    override suspend fun fetchChapters(sourceId: String, novelUrl: String): List<Chapter> {
+        if (sourceId != id) return emptyList()
+        val url = resolve(
+            manifest.endpoints?.chapters,
+            mapOf("url" to novelUrl, "novelUrl" to novelUrl, "page" to "1"),
+        )
+        if (url != null) {
+            val payload = fetchPayload(url)
+            if (payload != null) {
+                val chapters = payload.novels.firstOrNull()?.chapters
+                    ?: payload.novels.flatMap { it.chapters }
+                if (chapters.isNotEmpty()) return chapters.mapIndexed { i, c -> c.toDomain(0, i) }
+            }
+        }
+        return fetchNovelDetails(sourceId, novelUrl).chapters
+    }
 
     override suspend fun fetchChapterContent(sourceId: String, chapterUrl: String): ChapterContent {
         if (sourceId != id) error("Unknown source: $sourceId")
-        val manifest = resolvedManifest()
-        val template = manifest.endpoints?.content ?: error("Content endpoint not configured for $id")
-        val url = singleUrl(template, chapterUrl) ?: error("Invalid chapter URL")
-        val body = fetchText(url) ?: error("Content endpoint returned no data")
-        val content = try {
-            json.decodeFromString<JsonChapterContentPayload>(body)
-        } catch (e: Exception) {
-            JsonChapterContentPayload(title = "", content = listOf(body))
-        }
+        val url = resolve(manifest.endpoints?.content, mapOf("url" to chapterUrl))
+            ?: error("Content endpoint not configured for $id")
+        val body = fetchText(url)
+        val payload = runCatching { json.decodeFromString<JsonChapterContentPayload>(body) }.getOrNull()
+        val paragraphs = payload?.content.orEmpty().ifEmpty { payload?.paragraphs.orEmpty() }
+            .ifEmpty { listOf(body) }
         return ChapterContent(
             chapterId = chapterUrl.hashCode().toLong(),
-            title = content.title.ifEmpty { "Chapter" },
-            paragraphs = content.content.ifEmpty { listOf("No content.") },
+            title = payload?.title?.ifEmpty { null } ?: "Chapter",
+            paragraphs = paragraphs,
         )
     }
 
@@ -183,6 +163,10 @@ class JsonSourceEndpointAdapter(
         genres = genres,
         tags = tags,
     )
+
+    private companion object {
+        const val MAX_BODY_CHARS = 5_000_000
+    }
 }
 
 @Serializable

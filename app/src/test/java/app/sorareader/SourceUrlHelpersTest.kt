@@ -20,15 +20,29 @@ class SourceUrlHelpersTest {
     @Test
     fun resolveSourceUrl_resolvesRelativeAgainstBase() {
         val resolved = resolveSourceUrl(
-            "https://example.com/manifest.json", "/api/search?q=naruto&page=2"
+            "https://example.com/manifest.json",
+            "/api/browse?q={q}&page={page}",
         )
-        assertEquals("https://example.com/api/search?q=naruto&page=2", resolved)
+        assertEquals("https://example.com/api/browse?q={q}&page={page}", resolved)
+    }
+
+    @Test
+    fun resolveSourceUrl_keepsBracesUnencoded() {
+        val resolved = resolveSourceUrl("https://example.com/manifest.json", "api/novel?url={url}")
+        assertEquals("https://example.com/api/novel?url={url}", resolved)
+    }
+
+    @Test
+    fun resolveSourceUrl_normalizesDotSegments() {
+        val resolved = resolveSourceUrl("https://example.com/manifest.json", "../api/browse")
+        assertEquals("https://example.com/api/browse", resolved)
     }
 
     @Test
     fun resolveSourceUrl_rejectsNonHttps() {
         assertNull(resolveSourceUrl("http://example.com/m.json", "/api/x"))
         assertNull(resolveSourceUrl("https://example.com/m.json", "http://evil.com/x"))
+        assertNull(resolveSourceUrl("https://example.com/m.json", "javascript:alert(1)"))
     }
 
     @Test
@@ -41,5 +55,11 @@ class SourceUrlHelpersTest {
     fun fillEndpoint_blankTemplate_isNull() {
         assertNull(fillEndpoint(null, "q", 1))
         assertNull(fillEndpoint("", "q", 1))
+    }
+
+    @Test
+    fun fillEndpoint_encodesReservedCharacters() {
+        val filled = fillEndpoint("/search?q={q}", "a b&c", 1)
+        assertEquals("/search?q=a%20b%26c", filled)
     }
 }

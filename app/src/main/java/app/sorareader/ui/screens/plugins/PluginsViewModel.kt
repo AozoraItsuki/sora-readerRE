@@ -14,23 +14,24 @@ import kotlinx.coroutines.launch
 
 data class PluginEntry(val manifest: PluginManifest, val installed: Boolean)
 
+sealed interface PluginsUiState {
+    data class Loading(val message: String = "Loading manifests…") : PluginsUiState
+    data class Error(val message: String) : PluginsUiState
+    data class Success(val plugins: List<PluginEntry>) : PluginsUiState
+}
+
 class PluginsViewModel(
     private val registry: PluginRegistryStore,
     private val sourceCatalog: RepositoryBackedSourceCatalog,
 ) : ViewModel() {
-    private val available = MutableStateFlow<List<PluginManifest>>(emptyList())
-
-    val plugins: StateFlow<List<PluginEntry>> = combine(registry.observePlugins(), available) { installed, availableManifests ->
-        val installedById = installed.associateBy { it.id }
-        (installed + availableManifests).distinctBy { it.id }.map { manifest ->
-            PluginEntry(installedById[manifest.id] ?: manifest, installedById.containsKey(manifest.id))
-        }.sortedWith(compareByDescending<PluginEntry> { it.installed }.thenBy { it.manifest.name.lowercase() })
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val _uiState = MutableStateFlow<PluginsUiState>(PluginsUiState.Loading())
+    val uiState: StateFlow<PluginsUiState> = _uiState
 
     init { refreshAvailable() }
 
     fun refreshAvailable() = viewModelScope.launch {
-        available.value = runCatching {
+        _uiState.value = PluginsUiState.Loading("Refreshing manifests…")
+        val result = runCatching {
             sourceCatalog.availableSourcesAsync().filter { it.site.startsWith("https://") }.map { descriptor ->
                 PluginManifest(
                     id = descriptor.id, name = descriptor.name, site = descriptor.site,
@@ -38,14 +39,32 @@ class PluginsViewModel(
                     iconUrl = descriptor.iconUrl, hasSettings = descriptor.hasSettings,
                 )
             }
-        }.getOrDefault(emptyList())
+        }
+        _uiState.value = result.onSuccess { availableManifests ->
+            val installed = registry.observePlugins().first()
+            val installedById = installed.associateBy { it.id }
+            val entries = (installed + availableManifests).distinctBy { it.id }.map { manifest ->
+                PluginEntry(installedById[manifest.id] ?: manifest, installedById.containsKey(manifest.id))
+            }.sortedWith(compareByDescending<PluginEntry> { it.installed }.thenBy { it.manifest.name.lowercase() })
+            PluginsUiState.Success(entries)
+        }.onFailure { e ->
+            PluginsUiState.Error(e.message ?: "Failed to load manifests")
+        }.getOrDefault(PluginsUiState.Error("Unknown error"))
     }
 
     fun install(manifest: PluginManifest) = viewModelScope.launch {
         // Metadata only: customJS/customCSS are intentionally never evaluated.
         registry.savePlugin(manifest.copy(enabled = true))
+        refreshAvailable()
     }
 
-    fun setEnabled(id: String, enabled: Boolean) = viewModelScope.launch { registry.setEnabled(id, enabled) }
-    fun delete(id: String) = viewModelScope.launch { registry.deletePlugin(id) }
+    fun setEnabled(id: String, enabled: Boolean) = viewModelScope.launch {
+        registry.setEnabled(id, enabled)
+        refreshAvailable()
+    }
+
+    fun delete(id: String) = viewModelScope.launch {
+        registry.deletePlugin(id)
+        refreshAvailable()
+    }
 }
