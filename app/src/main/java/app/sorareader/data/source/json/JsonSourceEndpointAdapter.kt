@@ -56,7 +56,7 @@ class JsonSourceEndpointAdapter(
     private fun resolve(template: String?, values: Map<String, String>): String? {
         if (template.isNullOrBlank()) return null
         var url = template
-        for ((key, value) in values) url = url.replace("{$key}", value)
+        values.forEach { (key, value) -> url = url.replace("{$key}", value) }
         return resolveSourceUrl(base, url)
     }
 

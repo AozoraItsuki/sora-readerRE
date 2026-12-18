@@ -6,10 +6,8 @@ import app.sorareader.data.source.RepositoryBackedSourceCatalog
 import app.sorareader.domain.model.PluginManifest
 import app.sorareader.domain.repository.PluginRegistryStore
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class PluginEntry(val manifest: PluginManifest, val installed: Boolean)
@@ -30,26 +28,37 @@ class PluginsViewModel(
     init { refreshAvailable() }
 
     fun refreshAvailable() = viewModelScope.launch {
-        _uiState.value = PluginsUiState.Loading("Refreshing manifests…")
-        val result = runCatching {
-            sourceCatalog.availableSourcesAsync().filter { it.site.startsWith("https://") }.map { descriptor ->
-                PluginManifest(
-                    id = descriptor.id, name = descriptor.name, site = descriptor.site,
-                    lang = descriptor.lang, version = descriptor.version, url = descriptor.site,
-                    iconUrl = descriptor.iconUrl, hasSettings = descriptor.hasSettings,
-                )
-            }
+        if (_uiState.value !is PluginsUiState.Success) {
+            _uiState.value = PluginsUiState.Loading("Refreshing manifests…")
         }
-        _uiState.value = result.onSuccess { availableManifests ->
-            val installed = registry.observePlugins().first()
-            val installedById = installed.associateBy { it.id }
-            val entries = (installed + availableManifests).distinctBy { it.id }.map { manifest ->
-                PluginEntry(installedById[manifest.id] ?: manifest, installedById.containsKey(manifest.id))
-            }.sortedWith(compareByDescending<PluginEntry> { it.installed }.thenBy { it.manifest.name.lowercase() })
-            PluginsUiState.Success(entries)
-        }.onFailure { e ->
-            PluginsUiState.Error(e.message ?: "Failed to load manifests")
-        }.getOrDefault(PluginsUiState.Error("Unknown error"))
+        val result = runCatching {
+            val manifests: List<PluginManifest> = sourceCatalog.availableSourcesAsync()
+                .filter { it.site.startsWith("https://") }
+                .map { descriptor ->
+                    PluginManifest(
+                        id = descriptor.id,
+                        name = descriptor.name,
+                        site = descriptor.site,
+                        lang = descriptor.lang,
+                        version = descriptor.version,
+                        url = descriptor.site,
+                        iconUrl = descriptor.iconUrl,
+                        hasSettings = descriptor.hasSettings,
+                    )
+                }
+            manifests
+        }
+        _uiState.value = when (val r = result) {
+            is Result.Success -> {
+                val installed: List<PluginManifest> = registry.observePlugins().first()
+                val installedById = installed.associateBy { it.id }
+                val entries = (installed + r.value).distinctBy { it.id }.map { manifest ->
+                    PluginEntry(installedById[manifest.id] ?: manifest, installedById.containsKey(manifest.id))
+                }.sortedWith(compareByDescending<PluginEntry> { it.installed }.thenBy { it.manifest.name.lowercase() })
+                PluginsUiState.Success(entries)
+            }
+            is Result.Failure -> PluginsUiState.Error(r.exception.message ?: "Failed to load manifests")
+        }
     }
 
     fun install(manifest: PluginManifest) = viewModelScope.launch {
