@@ -48,16 +48,16 @@ class PluginsViewModel(
                 }
             manifests
         }
-        _uiState.value = when (val r = result) {
-            is Result.Success -> {
-                val installed: List<PluginManifest> = registry.observePlugins().first()
-                val installedById = installed.associateBy { it.id }
-                val entries = (installed + r.value).distinctBy { it.id }.map { manifest ->
-                    PluginEntry(installedById[manifest.id] ?: manifest, installedById.containsKey(manifest.id))
-                }.sortedWith(compareByDescending<PluginEntry> { it.installed }.thenBy { it.manifest.name.lowercase() })
-                PluginsUiState.Success(entries)
-            }
-            is Result.Failure -> PluginsUiState.Error(r.exception.message ?: "Failed to load manifests")
+        _uiState.value = if (result.isSuccess) {
+            val available: List<PluginManifest> = result.getOrThrow()
+            val installed: List<PluginManifest> = registry.observePlugins().first()
+            val installedById = installed.associateBy { it.id }
+            val entries = (installed + available).distinctBy { it.id }.map { manifest ->
+                PluginEntry(installedById[manifest.id] ?: manifest, installedById.containsKey(manifest.id))
+            }.sortedWith(compareByDescending<PluginEntry> { it.installed }.thenBy { it.manifest.name.lowercase() })
+            PluginsUiState.Success(entries)
+        } else {
+            PluginsUiState.Error(result.exceptionOrNull()?.message ?: "Failed to load manifests")
         }
     }
 
